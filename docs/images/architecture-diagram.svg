@@ -50,7 +50,7 @@
   <text x="812" y="138" font-size="14" font-weight="700" fill="#1f1b16">3A. Encrypted State &amp; Vault</text>
   <text x="812" y="172" font-size="12" fill="#5d5448">&#8226; db.py: SQLite WAL user + round store</text>
   <text x="812" y="192" font-size="12" fill="#5d5448">&#8226; security.py: HMAC-CTR + SHA-256 MAC</text>
-  <text x="812" y="212" font-size="12" fill="#5d5448">&#8226; data/clues_vault.ccv: 113,056 clues</text>
+  <text x="812" y="212" font-size="12" fill="#5d5448">&#8226; data/web_chunks/: 4,382,035 clues</text>
   <text x="812" y="232" font-size="12" fill="#5d5448">&#8226; clues.db: 4.6M+ local O(1) buckets</text>
 
   <!-- Box 3B: GPU Pipeline -->
