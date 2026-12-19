@@ -14,8 +14,8 @@
   - Three palettes (**Sunlit Paper**, **Warm Espresso**, **Twilight Plum**) plus a **Colorblind** accessible toggle
   - Dual-canvas background letterpress tiles & win celebration sparks + Web Audio wooden key/tile sound effects
   - Four modes: **Clue Mode**, **Pure Grid**, **Smart Coach**, and **90s Blitz**
-- **Encrypted Playable Vault & Authoritative Backend (`server.py`, `vault.py`, `security.py`, `db.py`):**
-  - Public repository stores clues inside `data/clues_vault.ccv` (`113,056` clues compressed with `zlib` and sealed in a `CCV1` HMAC-SHA256 Encrypt-then-MAC envelope, `3.59 MB`) — **zero plaintext trivia JSON arrays in git**
+- **Encrypted `4,382,035`-Clue Corpus & Authoritative Backend (`server.py`, `vault.py`, `security.py`, `db.py`):**
+  - Public repository stores **all `4,382,035` clues** inside `data/web_chunks/` (`84` zlib-compressed & XOR-obfuscated `.ccw` binary chunks totaling `77.0 MB`, each `< 2 MB`) — **zero plaintext trivia JSON arrays in git**, shared identically by both `python server.py` on `main` and GitHub Pages browser streaming via `DecompressionStream`
   - `server.py` intercepts `/js/vault_pack.js` over HTTP (`window.TOKENLE_DATASET_A=[];`), keeps target words & clues strictly server-side, encrypts in-flight rounds inside SQLite WAL (`db.py`), and reveals answers only when a round finishes
   - Remembers returning visitors via signed `HttpOnly` session cookies (`cc_sess`) + HMAC-hashed IP fallback + full `scrypt` Login/Signup accounts and personal solve journal
 - **PyTorch GPU Adaptive Pipeline (`tokenle_model.py`, `gpu_pipeline/`):**
@@ -87,9 +87,9 @@ uv pip install --python .\.venv\Scripts\python.exe torch --index-url https://dow
 |---|---|
 | `index.html`, `exact.css` | Single-page editorial UI shell, 3 living color themes, responsive 4–8 tile layout |
 | `js/exact.js`, `js/evaluator.js`, `js/words.js` | Frontend game state machine, canvas animations, Web Audio SFX, two-pass Wordle evaluator |
-| `js/vault_pack.js` | Instant obfuscated bootstrap pack (`600` GPU-scored clues in `243.7 KB` for fast boot on GitHub Pages / `file://`, stubbed empty by `server.py`) |
-| `data/web_chunks/` | `8` compressed XOR-obfuscated progressive `.ccw` chunks streaming `112,456` RTX 5050 GPU-scored clues into static Pages mode via `DecompressionStream` (`113,056` total) |
-| `data/clues_vault.ccv` | Authenticated compressed & encrypted starter clue vault (`113,056` GPU-scored clues across all 20 fields, loaded by `server.py` on `main`) |
+| `js/vault_pack.js` | Instant obfuscated bootstrap pack (`600` GPU-scored clues in `241.8 KB` for fast boot on GitHub Pages / `file://`, stubbed empty by `server.py`) |
+| `data/web_chunks/` | `84` compressed XOR-obfuscated `.ccw` binary chunks (`77.0 MB` total) holding **all `4,382,035` clues** across all 20 fields, used directly by both `server.py` on `main` and GitHub Pages streaming |
+| `scripts/pack_4m_chunks.py` | Packs all `4,382,035` clues from `clues.db` into `data/web_chunks/` |
 | `server.py`, `db.py`, `security.py`, `vault.py` | High-concurrency server, SQLite WAL storage, `scrypt` auth, HMAC session cookies & vault crypto |
 | `tokenle_model.py` | Adaptive Beta-Posterior selector + automatic GPU checkpoint inference loader |
 | `gpu_pipeline/` | Streaming 10M+ corpus shard builder, parallel tensor packer, `clues.db` indexer & PyTorch trainers |
