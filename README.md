@@ -19,8 +19,8 @@
   - `server.py` intercepts `/js/vault_pack.js` over HTTP (`window.TOKENLE_DATASET_A=[];`), keeps target words & clues strictly server-side, encrypts in-flight rounds inside SQLite WAL (`db.py`), and reveals answers only when a round finishes
   - Remembers returning visitors via signed `HttpOnly` session cookies (`cc_sess`) + HMAC-hashed IP fallback + full `scrypt` Login/Signup accounts and personal solve journal
 - **PyTorch GPU Adaptive Pipeline (`tokenle_model.py`, `gpu_pipeline/`):**
-  - Streaming multi-million-row Bloom-deduplicated shard builder (`gpu_pipeline/build_10m_shards.py`), parallel `.pt` packer (`pack_shards_pt.py`), and O(1) contiguous ID database builder (`build_clue_db.py`)
-  - Dual-head neural networks (`TokenleNet`, `CraftclueNet`, `CraftclueTurboNet`) predicting expected guess difficulty (`SmoothL1Loss`) and 20-field semantics (`CrossEntropyLoss`)
+  - Streaming multi-million-row Bloom-deduplicated shard builder (`gpu_pipeline/build_10m_shards.py`), parallel `.pt` packer (`pack_shards_pt.py`), O(1) contiguous ID database builder (`build_clue_db.py`, `4,382,035` clues), and live pipeline dashboard (`gpu_pipeline/status_bar.py`)
+  - Pure cuBLAS TF32 GPU-resident trainer (`CraftclueTurboNet`, `5,522,390` params, up to `57,264 rows/s` on RTX 5050) achieving **`val MAE = 0.0287`**, **`test MAE = 0.0247`**, and **`96.24%`** 20-field test classification accuracy across `100,000` held-out clues (`gpu_pipeline/checkpoints/metrics_10m.json`)
 
 ![Craftclue Themes, 20 World Fields & Mastery Modal](docs/images/craftclue-themes-modes.jpg)
 
