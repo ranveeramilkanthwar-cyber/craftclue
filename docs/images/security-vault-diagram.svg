@@ -45,7 +45,7 @@
   <text x="792" y="242" font-size="12" fill="#5d5448">&#8226; Fixed 64 MB Bloom filter streaming</text>
   <text x="792" y="266" font-size="12" fill="#5d5448">&#8226; Multi-worker pack -&gt; 288.4 MB .pt</text>
   <text x="792" y="290" font-size="12" fill="#5d5448">&#8226; Dual heads: Guesses + 20-Field cls</text>
-  <text x="792" y="314" font-size="12" fill="#5d5448">&#8226; val MAE 0.0923 &#183; 88.79% dom acc</text>
+  <text x="792" y="314" font-size="12" fill="#5d5448">&#8226; Test MAE 0.0247 &#183; 96.24% dom acc</text>
   <rect x="792" y="342" width="260" height="44" rx="8" fill="#efe7d8" />
-  <text x="806" y="369" font-size="12" font-weight="700" fill="#1f1b16">Model: tokenle_best.pt (12.77 MB)</text>
+  <text x="806" y="369" font-size="12" font-weight="700" fill="#1f1b16">Model: tokenle_best.pt (21.54 MB)</text>
 </svg>
