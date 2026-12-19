@@ -1,0 +1,31 @@
+# Python environment & build caches
+.venv/
+.torch_dl/
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+
+# Runtime secrets, visitor/account databases & local logs
+.craftclue_secret
+craftclue.db
+craftclue.db-wal
+craftclue.db-shm
+tokenle_py_state.json
+*.log
+
+# Large local training corpora, packed tensor shards & local clue index (>100 MB)
+gpu_pipeline/data/raw/
+gpu_pipeline/data/shards_10m/
+gpu_pipeline/data/shards_pt/
+gpu_pipeline/data/clues.db*
+gpu_pipeline/data/*.jsonl
+gpu_pipeline/data/vocab.json
+
+# Plaintext JS trivia packs excluded from public repo (replaced by encrypted vault + pack)
+js/dataset_a.js
+js/dataset_b.js
+js/dataset_massive.js
+js/dataset_wiki.js
+js/dataset_world_46.js
+js/dataset_world_78.js
