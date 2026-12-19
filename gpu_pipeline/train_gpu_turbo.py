@@ -1,17 +1,11 @@
 #!/usr/bin/env python3
 """
-Craftclue — High-Utilization GPU-Resident Turbo Trainer (RTX 5050 ~85–95% GPU!)
---------------------------------------------------------------------------------
-Eliminates 100% of CPU bottlenecks by loading packed `.pt` tensor shards
-(`uint8`/`int16`/`float16`, ~285 MB total for 4.18 MILLION rows!) directly into
-RTX 5050 VRAM (or streaming super-chunks if exceeding VRAM budget) and running
-pure on-GPU vectorized shuffling + large-batch TF32 matrix math!
-
-Architecture (`CraftclueTurboNet`):
-  - Multi-scale Character Conv1d (kernels 2, 3, 4) + residual projection
-  - Clue Self-Attention + Gated Pooling encoder (d_model=256, 4 attention heads)
-  - Structural & Rarity MLP (5 -> 128)
-  - Deep Residual Fusion + Dual Heads (Guess Difficulty Regressor + 20-Field Classifier)
+Craftclue — High-Utilization GPU-Resident Pure-TF32 Trainer
+-------------------------------------------------------------
+Replaces non-cuDNN Conv1d layers with 100% pure cuBLAS TF32 linear/attention
+matrix multiplications for maximum throughput on NVIDIA RTX 5050 (`sm_120`),
+loads pre-packed binary `.pt` shards directly into VRAM (zero CPU tokenization
+bottleneck), and renders a real-time progress bar with elapsed time & ETA.
 """
 
 from __future__ import annotations
@@ -23,7 +17,7 @@ import math
 import subprocess
 import time
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, List
 
 import torch
 import torch.nn as nn
@@ -31,23 +25,45 @@ import torch.nn as nn
 PIPE_DIR = Path(__file__).resolve().parent
 PT_DIR = PIPE_DIR / "data" / "shards_pt"
 CKPT_DIR = PIPE_DIR / "checkpoints"
+PROGRESS_FILE = CKPT_DIR / "train_progress.json"
+
+
+def render_bar(frac: float, width: int = 24) -> str:
+    frac = max(0.0, min(1.0, frac))
+    filled = int(round(frac * width))
+    return "[" + ("#" * filled) + ("-" * (width - filled)) + "]"
+
+
+def fmt_sec(sec: float) -> str:
+    s = max(0, int(round(sec)))
+    m, s = divmod(s, 60)
+    h, m = divmod(m, 60)
+    return f"{h}h {m:02d}m {s:02d}s" if h else f"{m:02d}m {s:02d}s"
 
 
 class CraftclueTurboNet(nn.Module):
-    def __init__(self, char_vocab_size: int, word_vocab_size: int, num_domains: int, d_model: int = 256, n_heads: int = 4, dropout: float = 0.15):
+    """Pure cuBLAS TF32 character-slot + self-attention + structural fusion net (no Conv1d)."""
+
+    def __init__(
+        self,
+        char_vocab_size: int,
+        word_vocab_size: int,
+        num_domains: int,
+        d_model: int = 192,
+        n_heads: int = 4,
+        dropout: float = 0.15,
+    ):
         super().__init__()
         self.char_emb = nn.Embedding(char_vocab_size, 48, padding_idx=0)
-        c1 = d_model // 3
-        c2 = d_model // 3
-        c3 = d_model - c1 - c2
-        self.conv2 = nn.Conv1d(48, c1, kernel_size=2, padding=1)
-        self.conv3 = nn.Conv1d(48, c2, kernel_size=3, padding=1)
-        self.conv4 = nn.Conv1d(48, c3, kernel_size=4, padding=2)
-        self.char_proj = nn.Sequential(nn.GELU(), nn.Linear(d_model, d_model), nn.LayerNorm(d_model))
+        self.char_pos_mlp = nn.Sequential(
+            nn.Linear(8 * 48, d_model),
+            nn.GELU(),
+            nn.LayerNorm(d_model),
+        )
+        self.char_bag_proj = nn.Linear(48, d_model)
 
         self.word_emb = nn.Embedding(word_vocab_size, d_model, padding_idx=0)
         self.pos_emb = nn.Embedding(24, d_model)
-        # Explicit batched matmul Multi-Head Self-Attention (100% pure CUDA TF32, zero cuDNN issues!)
         self.n_heads = n_heads
         self.head_dim = d_model // n_heads
         self.qkv = nn.Linear(d_model, d_model * 3, bias=False)
@@ -87,22 +103,16 @@ class CraftclueTurboNet(nn.Module):
     def forward(self, chars: torch.Tensor, toks: torch.Tensor, mask: torch.Tensor, struct: torch.Tensor):
         B, L = toks.shape
 
-        # Multi-scale character encoder
-        c_in = self.char_emb(chars).transpose(1, 2)
-        c_cat = torch.cat([
-            nn.functional.gelu(self.conv2(c_in)).amax(dim=-1),
-            nn.functional.gelu(self.conv3(c_in)).amax(dim=-1),
-            nn.functional.gelu(self.conv4(c_in)).amax(dim=-1),
-        ], dim=-1)
-        c_vec = self.char_proj(c_cat)
+        # Pure TF32 positional + pooled character representation (zero Conv1d fallback)
+        ce = self.char_emb(chars)  # [B, 8, 48]
+        c_vec = self.char_pos_mlp(ce.reshape(B, -1)) + self.char_bag_proj(ce.mean(dim=1))
 
-        # Positional word embedding + fast batched self-attention
+        # Word token self-attention + gated pooling
         pos = torch.arange(L, device=toks.device).unsqueeze(0)
         x = self.word_emb(toks) + self.pos_emb(pos)
         qkv = self.qkv(x).view(B, L, 3, self.n_heads, self.head_dim).permute(2, 0, 3, 1, 4)
         q, k, v = qkv[0], qkv[1], qkv[2]
-        scale = 1.0 / math.sqrt(self.head_dim)
-        scores = torch.matmul(q, k.transpose(-2, -1)) * scale
+        scores = torch.matmul(q, k.transpose(-2, -1)) * (1.0 / math.sqrt(self.head_dim))
         key_mask = (mask < 0.5).unsqueeze(1).unsqueeze(2)
         scores = scores.masked_fill(key_mask, -1e4)
         probs = torch.softmax(scores, dim=-1)
@@ -122,19 +132,16 @@ class CraftclueTurboNet(nn.Module):
 
 def _gpu_stat() -> str:
     try:
-        out = subprocess.check_output(
+        return subprocess.check_output(
             ["nvidia-smi", "--query-gpu=utilization.gpu,power.draw,memory.used", "--format=csv,noheader"],
             text=True,
             timeout=2,
         ).strip()
-        return out
     except Exception:
         return "n/a"
 
 
 def load_pt_chunk(paths: List[Path], device: torch.device) -> Dict[str, torch.Tensor]:
-    # Pre-calculate exact total rows, allocate directly on GPU VRAM, and copy 1 shard at a time
-    # so CPU commit memory stays minimal (~20 MB peak) on Windows!
     sizes = []
     for p in paths:
         d = torch.load(p, map_location="cpu", weights_only=True)
@@ -165,7 +172,7 @@ def load_pt_chunk(paths: List[Path], device: torch.device) -> Dict[str, torch.Te
     return {"chars": chars_gpu, "toks": toks_gpu, "struct": struct_gpu, "yg": yg_gpu, "yd": yd_gpu}
 
 
-def eval_gpu_tensor(model: nn.Module, data: Dict[str, torch.Tensor], batch_size: int = 4096) -> dict:
+def eval_gpu_tensor(model: nn.Module, data: Dict[str, torch.Tensor], batch_size: int = 1024) -> dict:
     model.eval()
     n = data["yg"].size(0)
     mae_sum = 0.0
@@ -185,11 +192,12 @@ def eval_gpu_tensor(model: nn.Module, data: Dict[str, torch.Tensor], batch_size:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="High-utilization GPU-resident trainer")
+    parser = argparse.ArgumentParser(description="Pure-TF32 GPU-resident Craftclue trainer with live progress bar")
     parser.add_argument("--epochs", type=int, default=4)
-    parser.add_argument("--batch-size", type=int, default=1024)
+    parser.add_argument("--batch-size", type=int, default=2048)
     parser.add_argument("--lr", type=float, default=2.5e-3)
     parser.add_argument("--d-model", type=int, default=192)
+    parser.add_argument("--resume", action="store_true", help="Resume weights from existing CraftclueTurboNet tokenle_best.pt")
     args = parser.parse_args()
 
     assert torch.cuda.is_available(), "CUDA GPU not available!"
@@ -198,7 +206,6 @@ def main() -> None:
     torch.backends.cuda.matmul.allow_tf32 = True
     torch.set_float32_matmul_precision("high")
     device = torch.device("cuda")
-    # Warm up cuBLAS handle BEFORE reserving dataset VRAM so cublasCreate never fails
     _ = torch.mm(torch.zeros((32, 32), device=device), torch.zeros((32, 32), device=device))
     torch.cuda.synchronize()
     gpu_name = torch.cuda.get_device_name(0)
@@ -209,13 +216,13 @@ def main() -> None:
     train_files = [PT_DIR / s.replace(".jsonl", ".pt") for s in manifest["trainShards"]]
 
     t0 = time.time()
-    print(f"[turbo] Loading {len(train_files)} packed shards ({manifest['trainRows']:,} train rows) straight into {gpu_name} ({vram_gb:.1f} GB VRAM)...", flush=True)
+    print(f"[turbo] Pinning {len(train_files)} packed shards ({manifest['trainRows']:,} train rows) to {gpu_name} ({vram_gb:.1f} GB VRAM)...", flush=True)
     train_data = load_pt_chunk(train_files, device)
     val_data = load_pt_chunk([PT_DIR / "val.pt"], device)
     test_data = load_pt_chunk([PT_DIR / "test.pt"], device)
     n_train = train_data["yg"].size(0)
     vram_used_mb = torch.cuda.memory_allocated(0) / (1024 * 1024)
-    print(f"[turbo] All {n_train:,} train + {val_data['yg'].size(0):,} val + {test_data['yg'].size(0):,} test rows pinned on GPU VRAM ({vram_used_mb:.1f} MB) in {time.time()-t0:.1f}s!", flush=True)
+    print(f"[turbo] Pinned {n_train:,} train + {val_data['yg'].size(0):,} val + {test_data['yg'].size(0):,} test ({vram_used_mb:.1f} MB VRAM) in {time.time()-t0:.1f}s", flush=True)
 
     model = CraftclueTurboNet(
         char_vocab_size=len(vocab["chars"]) + 1,
@@ -224,18 +231,27 @@ def main() -> None:
         d_model=args.d_model,
     ).to(device)
     n_params = sum(p.numel() for p in model.parameters())
-    print(f"[turbo] CraftclueTurboNet params: {n_params:,} | Batch: {args.batch_size} | Epochs: {args.epochs}", flush=True)
-
-    optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-2, foreach=False)
     steps_per_epoch = max(1, (n_train + args.batch_size - 1) // args.batch_size)
     total_steps = args.epochs * steps_per_epoch
+    print(f"[turbo] Pure-TF32 CraftclueTurboNet | params={n_params:,} | batch={args.batch_size} | epochs={args.epochs} | steps={total_steps:,}", flush=True)
+
+    optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-2, foreach=False)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=total_steps, eta_min=1e-4)
     reg_fn = nn.SmoothL1Loss()
     cls_fn = nn.CrossEntropyLoss()
 
     CKPT_DIR.mkdir(parents=True, exist_ok=True)
     best_mae = float("inf")
+    best_ckpt_path = CKPT_DIR / "tokenle_best.pt"
+    if args.resume and best_ckpt_path.exists():
+        prev = torch.load(best_ckpt_path, map_location=device, weights_only=True)
+        if prev.get("arch") == "CraftclueTurboNet" and prev.get("config", {}).get("d_model") == args.d_model:
+            model.load_state_dict(prev["model_state"])
+            best_mae = float(prev.get("metrics", {}).get("valMAE", float("inf")))
+            print(f"[turbo] Resumed CraftclueTurboNet from {best_ckpt_path.name} (prev val_MAE={best_mae:.4f})", flush=True)
     history = []
+    global_step = 0
+    train_t0 = time.time()
 
     for epoch in range(1, args.epochs + 1):
         ep_t0 = time.time()
@@ -263,11 +279,34 @@ def main() -> None:
             scheduler.step()
             loss_acc += loss.detach()
             n_steps += 1
+            global_step += 1
+
             if s_idx == max(1, steps_per_epoch // 2):
                 torch.cuda.synchronize()
                 mid_stat = _gpu_stat()
-            if epoch == 1 and s_idx in (1, 100, 1000, 2000):
-                print(f"  [ep1 step {s_idx}/{steps_per_epoch}] gpu={_gpu_stat()}", flush=True)
+
+            if s_idx == 1 or s_idx % 250 == 0 or s_idx == steps_per_epoch:
+                elapsed = time.time() - train_t0
+                frac = global_step / total_steps
+                eta = (elapsed / max(1e-6, frac)) - elapsed if frac > 0.005 else 0.0
+                rows_sec = (global_step * args.batch_size) / max(0.01, elapsed)
+                bar = render_bar(frac, 22)
+                print(
+                    f"  {bar} {frac*100:5.1f}% | Ep {epoch}/{args.epochs} ({s_idx}/{steps_per_epoch}) | "
+                    f"Elapsed {fmt_sec(elapsed)} | ETA {fmt_sec(eta)} | {rows_sec:,.0f} rows/s",
+                    flush=True,
+                )
+                PROGRESS_FILE.write_text(json.dumps({
+                    "status": "running",
+                    "epoch": epoch,
+                    "epochs": args.epochs,
+                    "step": global_step,
+                    "totalSteps": total_steps,
+                    "percent": round(frac * 100, 1),
+                    "elapsedSec": round(elapsed, 1),
+                    "etaSec": round(eta, 1),
+                    "rowsPerSec": round(rows_sec),
+                }, indent=2), encoding="utf-8")
 
         torch.cuda.synchronize()
         ep_dt = time.time() - ep_t0
@@ -285,7 +324,11 @@ def main() -> None:
             "gpuMid": mid_stat,
         }
         history.append(row)
-        print(f"Epoch {epoch}/{args.epochs} ({ep_dt:.1f}s · {throughput:,.0f} rows/s · GPU={mid_stat}) | loss={row['loss']:.4f} | val_MAE={row['valMAE']:.4f} | val_dom_acc={row['valDomAcc']:.2%}", flush=True)
+        print(
+            f"Epoch {epoch}/{args.epochs} DONE ({ep_dt:.1f}s · {throughput:,.0f} rows/s · GPU={mid_stat}) | "
+            f"loss={row['loss']:.4f} | val_MAE={row['valMAE']:.4f} | val_dom_acc={row['valDomAcc']:.2%}",
+            flush=True,
+        )
 
         if vm["mae"] < best_mae:
             best_mae = vm["mae"]
@@ -318,8 +361,18 @@ def main() -> None:
         "history": history,
     }
     (CKPT_DIR / "metrics_10m.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
-    print(f"\n[DONE] Total {total_sec}s across {args.epochs} epochs ({n_train*args.epochs:,} sample passes)!")
-    print(f"[DONE] Test MAE={tm['mae']:.4f} guesses | Test 20-Field Acc={tm['domainAcc']:.2%} | Saved -> {CKPT_DIR / 'tokenle_best.pt'}", flush=True)
+    PROGRESS_FILE.write_text(json.dumps({
+        "status": "completed",
+        "epoch": args.epochs,
+        "epochs": args.epochs,
+        "step": total_steps,
+        "totalSteps": total_steps,
+        "percent": 100.0,
+        "elapsedSec": total_sec,
+        "etaSec": 0.0,
+        "test": report["test"],
+    }, indent=2), encoding="utf-8")
+    print(f"\n[DONE] {render_bar(1.0)} 100.0% | Total {total_sec}s across {args.epochs} epochs | Test MAE={tm['mae']:.4f} | Test 20-Field Acc={tm['domainAcc']:.2%}", flush=True)
 
 
 if __name__ == "__main__":
