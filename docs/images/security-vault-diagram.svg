@@ -15,7 +15,7 @@
   <text x="68" y="290" font-size="12" fill="#5d5448">4. HMAC-SHA256 CTR stream encryption</text>
   <text x="68" y="314" font-size="12" fill="#5d5448">5. SHA-256 MAC tag prevents tampering</text>
   <rect x="68" y="342" width="274" height="44" rx="8" fill="#efe7d8" />
-  <text x="82" y="369" font-size="12" font-weight="700" fill="#1f1b16">Output: data/clues_vault.ccv (8,483 clues)</text>
+  <text x="82" y="369" font-size="12" font-weight="700" fill="#1f1b16">Output: data/clues_vault.ccv (113,056 clues)</text>
 
   <!-- Arrow -->
   <line x1="364" y1="265" x2="394" y2="265" stroke="#1f1b16" stroke-width="2.5" />
