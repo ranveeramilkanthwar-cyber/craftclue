@@ -8,14 +8,14 @@
   <!-- Card 1 -->
   <rect x="46" y="122" width="318" height="286" rx="14" fill="#fffdf7" stroke="#c8553d" stroke-width="2" />
   <text x="68" y="156" font-size="16" font-weight="700" fill="#c8553d">Repo Storage (CCV1 Vault)</text>
-  <text x="68" y="188" font-size="12.5" fill="#1f1b16" font-weight="600">scripts/build_encrypted_vault.py + vault.py</text>
+  <text x="68" y="188" font-size="12.5" fill="#1f1b16" font-weight="600">scripts/pack_4m_chunks.py + vault.py</text>
   <text x="68" y="218" font-size="12" fill="#5d5448">1. Raw JSONL / JS packs stay gitignored</text>
   <text x="68" y="242" font-size="12" fill="#5d5448">2. Compact JSON compressed with zlib L9</text>
   <text x="68" y="266" font-size="12" fill="#5d5448">3. Random 16-byte salt + 16-byte nonce</text>
   <text x="68" y="290" font-size="12" fill="#5d5448">4. HMAC-SHA256 CTR stream encryption</text>
   <text x="68" y="314" font-size="12" fill="#5d5448">5. SHA-256 MAC tag prevents tampering</text>
   <rect x="68" y="342" width="274" height="44" rx="8" fill="#efe7d8" />
-  <text x="82" y="369" font-size="12" font-weight="700" fill="#1f1b16">Output: data/clues_vault.ccv (113,056 clues)</text>
+  <text x="82" y="369" font-size="12" font-weight="700" fill="#1f1b16">Output: data/web_chunks/ (4,382,035 clues)</text>
 
   <!-- Arrow -->
   <line x1="364" y1="265" x2="394" y2="265" stroke="#1f1b16" stroke-width="2.5" />
