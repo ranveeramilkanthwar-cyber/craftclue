@@ -153,7 +153,53 @@ def main() -> None:
                         "def": "",
                         "hint": "",
                         "code": "",
+                        "est": round(y, 2),
                     })
+
+    # Optional: batch-score all clues on trained RTX 5050 CraftclueTurboNet GPU checkpoint!
+    ckpt_p = ROOT / "gpu_pipeline" / "checkpoints" / "tokenle_best.pt"
+    if ckpt_p.exists():
+        try:
+            import torch
+            from gpu_pipeline.dataset_builder import compute_features, tokenize_text
+            from gpu_pipeline.train_gpu_turbo import CraftclueTurboNet
+
+            dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+            ckpt = torch.load(ckpt_p, map_location=dev, weights_only=True)
+            if ckpt.get("arch") == "CraftclueTurboNet":
+                net = CraftclueTurboNet(**ckpt["config"]).to(dev)
+                net.load_state_dict(ckpt["model_state"])
+                net.eval()
+                cv = ckpt["vocab"]["chars"]
+                wv = ckpt["vocab"]["words"]
+                bs = 2048
+                with torch.no_grad():
+                    for start in range(0, len(base_rows), bs):
+                        chunk = base_rows[start:start + bs]
+                        ch_l, tk_l, mk_l, st_l = [], [], [], []
+                        for item in chunk:
+                            w = item["word"]
+                            ch = [cv.get(c, 0) for c in w[:8]] + [0] * (8 - min(8, len(w)))
+                            tk = [wv.get(t, 1) for t in tokenize_text(item["q"])[:24]] or [1]
+                            mk = [1.0] * len(tk) + [0.0] * (24 - len(tk))
+                            tk += [0] * (24 - len(tk))
+                            ft = compute_features(w, item["q"], int(item["difficulty"]))
+                            ch_l.append(ch)
+                            tk_l.append(tk)
+                            mk_l.append(mk)
+                            st_l.append([ft["lenNorm"], ft["uniqueRatio"], ft["vowelRatio"], ft["rarity"], ft["clueLenNorm"]])
+                        pg, _ = net(
+                            torch.tensor(ch_l, dtype=torch.long, device=dev),
+                            torch.tensor(tk_l, dtype=torch.long, device=dev),
+                            torch.tensor(mk_l, dtype=torch.float32, device=dev),
+                            torch.tensor(st_l, dtype=torch.float32, device=dev),
+                        )
+                        preds = pg.tolist()
+                        for item, val in zip(chunk, preds):
+                            item["est"] = round(max(1.0, min(6.0, float(val))), 2)
+                print(f"[vault] GPU-scored all {len(base_rows):,} clues using CraftclueTurboNet on {dev}!")
+        except Exception as exc:
+            print(f"[vault] Skipped GPU pre-scoring ({exc})")
 
     # 1. Seal server-side authenticated encrypted vault (.ccv)
     vault_bytes = seal_vault(base_rows, VAULT_PATH)
@@ -161,28 +207,6 @@ def main() -> None:
     assert len(verified) == len(base_rows), "Vault round-trip mismatch!"
     print(f"[vault] Sealed & verified {len(verified):,} clues -> {VAULT_PATH} ({vault_bytes/1024:.1f} KB)")
 
-    # 2. Build balanced compact obfuscated static/offline pack (up to 12,000 balanced clues: 600/domain max)
-    pack_counts = {}
-    browser_rows = []
-    # First include high-signal code/curated entries and spread evenly across all 20 domains
-    for r in base_rows:
-        d = r["domain"]
-        if pack_counts.get(d, 0) >= 600:
-            continue
-        pack_counts[d] = pack_counts.get(d, 0) + 1
-        compact = {"word": r["word"], "domain": d, "difficulty": r["difficulty"], "q": r["q"]}
-        if r.get("def"):
-            compact["def"] = r["def"]
-        if r.get("hint"):
-            compact["hint"] = r["hint"]
-        if r.get("code"):
-            compact["code"] = r["code"]
-        browser_rows.append(compact)
-        if len(browser_rows) >= 12000:
-            break
-    raw_json = json.dumps(browser_rows, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-
-    # Deterministic synchronous 32-bit PRNG (Mulberry32) XOR keystream over UTF-8 bytes
     def mulberry_xor(buf: bytes, seed: int = 0x5F3759DF) -> bytes:
         s = seed & 0xFFFFFFFF
         out = bytearray(len(buf))
@@ -194,12 +218,35 @@ def main() -> None:
             out[i] = byte_val ^ k
         return bytes(out)
 
-    obf2 = mulberry_xor(raw_json)
-    b64_2 = base64.b64encode(obf2).decode("ascii")
-    # Split into 120-char lines so diff/git stay neat
+    def pack_compact(r: dict) -> dict:
+        c = {"word": r["word"], "domain": r["domain"], "difficulty": r["difficulty"], "q": r["q"]}
+        if "est" in r:
+            c["est"] = r["est"]
+        if r.get("def"):
+            c["def"] = r["def"]
+        if r.get("hint"):
+            c["hint"] = r["hint"]
+        if r.get("code"):
+            c["code"] = r["code"]
+        return c
+
+    # 2. Write tiny instant-boot starter pack (600 clues = 30/domain -> ~45 KB for <0.3s GitHub Pages load!)
+    pack_counts = {}
+    starter_rows = []
+    seen_starter = set()
+    for r in base_rows:
+        d = r["domain"]
+        if pack_counts.get(d, 0) >= 30:
+            continue
+        pack_counts[d] = pack_counts.get(d, 0) + 1
+        seen_starter.add(r["word"])
+        starter_rows.append(pack_compact(r))
+
+    raw_json = json.dumps(starter_rows, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    b64_2 = base64.b64encode(mulberry_xor(raw_json)).decode("ascii")
     chunks = [b64_2[i:i + 120] for i in range(0, len(b64_2), 120)]
     js_code = (
-        "/* Craftclue Protected Runtime Pack (stubbed empty by server.py in live mode) */\n"
+        "/* Craftclue Instant Starter Pack (stubbed empty by server.py in live mode) */\n"
         "(function(g){\n"
         "  'use strict';\n"
         "  var payload = [\n    '" + "',\n    '".join(chunks) + "'\n  ].join('');\n"
@@ -212,14 +259,34 @@ def main() -> None:
         "      var k = ((t ^ (t >>> 14)) >>> (8 * (i & 3))) & 0xFF;\n"
         "      out[i] = bin.charCodeAt(i) ^ k;\n"
         "    }\n"
-        "    var jsonStr = new TextDecoder().decode(out);\n"
-        "    g.TOKENLE_DATASET_A = JSON.parse(jsonStr);\n"
+        "    g.TOKENLE_DATASET_A = JSON.parse(new TextDecoder().decode(out));\n"
         "  } catch (_e) { g.TOKENLE_DATASET_A = []; }\n"
         "})(window);\n"
     )
     js_path = ROOT / "js" / "vault_pack.js"
     js_path.write_text(js_code, encoding="utf-8")
-    print(f"[vault] Wrote protected offline pack ({len(browser_rows):,} clues) -> {js_path} ({js_path.stat().st_size/1024:.1f} KB)")
+    print(f"[vault] Wrote instant bootstrap pack ({len(starter_rows):,} clues) -> {js_path} ({js_path.stat().st_size/1024:.1f} KB)")
+
+    # 3. Write compressed + XOR-obfuscated progressive web chunks (remaining ~112k GPU-scored clues in 8 chunks!)
+    import zlib
+    web_dir = ROOT / "data" / "web_chunks"
+    web_dir.mkdir(parents=True, exist_ok=True)
+    for old in web_dir.glob("*.ccw"):
+        old.unlink()
+
+    rest_rows = [pack_compact(r) for r in base_rows if r["word"] not in seen_starter]
+    chunk_size = max(1, (len(rest_rows) + 7) // 8)
+    chunk_meta = []
+    for idx, i in enumerate(range(0, len(rest_rows), chunk_size)):
+        part = rest_rows[i:i + chunk_size]
+        comp = zlib.compress(json.dumps(part, separators=(",", ":"), ensure_ascii=False).encode("utf-8"), level=9)
+        enc = mulberry_xor(comp)
+        fname = f"chunk_{idx}.ccw"
+        (web_dir / fname).write_bytes(enc)
+        chunk_meta.append({"file": fname, "count": len(part), "bytes": len(enc)})
+    (web_dir / "manifest.json").write_text(json.dumps({"total": len(base_rows), "chunks": chunk_meta}, indent=2), encoding="utf-8")
+    tot_kb = sum(c["bytes"] for c in chunk_meta) / 1024.0
+    print(f"[vault] Wrote {len(chunk_meta)} compressed web chunks ({len(rest_rows):,} GPU-scored clues, {tot_kb:.1f} KB total) -> {web_dir}")
 
 
 if __name__ == "__main__":
