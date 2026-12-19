@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="paper" data-colorblind="false">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="description" content="Craftclue — A tactile word-puzzle game across 20 fields of human knowledge and 4 to 8 letters." />
+  <meta name="theme-color" content="#f6f1e7" />
+  <title>Craftclue — A Living Word Game</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23c8553d'/%3E%3Crect x='0' y='54' width='64' height='10' rx='5' fill='%23993a27'/%3E%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' font-family='Georgia,serif' font-weight='800' font-size='36' fill='%23faf7f0'%3EC%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700;9..144,800;9..144,900&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="exact.css" />
+</head>
+<body>
+  <!-- Living Animated Background Canvas (floating letterpress tiles + motes + mouse parallax) -->
+  <canvas id="bg-canvas" aria-hidden="true"></canvas>
+  <!-- Subtle Paper Grain Texture Overlay -->
+  <div class="grain-layer" aria-hidden="true"></div>
+  <!-- Celebratory Confetti & Spark FX Canvas -->
+  <canvas id="fx-canvas" aria-hidden="true"></canvas>
+
+  <!-- Animated Intro & Setup Screen -->
+  <section class="intro-screen" id="intro-screen" aria-label="Craftclue setup"></section>
+
+  <!-- Active Game Shell -->
+  <div class="game-shell hidden" id="game-shell">
+    <header class="topbar" id="topbar"></header>
+    <main class="stage" aria-label="Craftclue game">
+      <section class="clue-card" id="clue-card" aria-live="polite"></section>
+      <div class="board" id="board" role="grid" aria-label="Guess grid"></div>
+      <div class="keyboard" id="keyboard" role="group" aria-label="On-screen keyboard"></div>
+    </main>
+  </div>
+
+  <!-- Slide-Out Menu Drawer -->
+  <div class="drawer-backdrop" id="drawer-backdrop" aria-hidden="true"></div>
+  <aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-label="World fields and game menu"></aside>
+
+  <!-- Result / Stats Modal -->
+  <div class="modal-backdrop" id="modal-backdrop" aria-hidden="true">
+    <div class="modal-card" id="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title"></div>
+  </div>
+
+  <!-- Toast Stack -->
+  <div class="toast-container" id="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Scripts (encrypted fallback pack for offline open; server serves 4.6M+ clues securely) -->
+  <script src="js/words.js"></script>
+  <script src="js/vault_pack.js"></script>
+  <script src="js/evaluator.js"></script>
+  <script src="js/exact.js"></script>
+</body>
+</html>
