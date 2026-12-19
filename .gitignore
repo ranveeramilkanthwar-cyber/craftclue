@@ -12,6 +12,7 @@ craftclue.db
 craftclue.db-wal
 craftclue.db-shm
 tokenle_py_state.json
+gpu_pipeline/checkpoints/train_progress.json
 *.log
 
 # Large local training corpora, packed tensor shards & local clue index (>100 MB)
