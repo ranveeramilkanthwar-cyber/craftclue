@@ -37,6 +37,7 @@ from security import (
     verify_session,
 )
 from tokenle_model import AdaptiveTokenleModel, DOMAIN_META, evaluate_guess, load_dataset
+import vault
 
 ROOT = Path(__file__).resolve().parent
 DATA_DIR = ROOT / "gpu_pipeline" / "data"
@@ -45,6 +46,8 @@ MASSIVE_JSONL = DATA_DIR / "massive_all.jsonl"
 
 _CLUE_LOCAL = threading.local()
 USE_CLUES_DB = False
+USE_WEB_CHUNKS = False
+CHUNKS_META: List[dict] = []
 CLUE_TOTAL = 0
 BUCKETS: Dict[Tuple[str, int], Tuple[int, int, int]] = {}
 COUNTS_META: Dict[str, Dict[str, int]] = {}
@@ -66,7 +69,10 @@ def _get_clue_conn() -> sqlite3.Connection:
 
 
 def _init_clue_store() -> List[dict]:
-    global USE_CLUES_DB, CLUE_TOTAL
+    global USE_CLUES_DB, USE_WEB_CHUNKS, CHUNKS_META, CLUE_TOTAL
+    USE_CLUES_DB = False
+    USE_WEB_CHUNKS = False
+    CHUNKS_META = []
     if CLUES_DB.exists():
         try:
             conn = _get_clue_conn()
@@ -98,6 +104,15 @@ def _init_clue_store() -> List[dict]:
                 return []
         except Exception:
             pass
+
+    mf = vault.open_chunk_manifest()
+    if mf and mf.get("chunks") and mf.get("counts"):
+        CHUNKS_META = list(mf["chunks"])
+        for k, v in mf["counts"].items():
+            COUNTS_META[k] = dict(v)
+        CLUE_TOTAL = int(mf.get("total", 0))
+        USE_WEB_CHUNKS = True
+        return []
 
     # Fallback: load JSONL or JS datasets into O(1) memory pools
     rows_out: List[dict] = []
@@ -222,6 +237,25 @@ def pick_fast_entry(user_id: str, domain: str, length_opt: str, mode: str) -> Tu
             lo, hi, _ = BUCKETS[("all", 0)]
             r = conn.execute("SELECT word, len, domain, difficulty, q, hint, est_guesses FROM clues WHERE id = ?", (random.randint(lo, hi),)).fetchone()
             sample = [dict(r)]
+    elif USE_WEB_CHUNKS and CHUNKS_META:
+        t_len = 0
+        if length_opt != "random":
+            try:
+                t_len = int(length_opt)
+            except ValueError:
+                t_len = 0
+        matching = [
+            c for c in CHUNKS_META
+            if (dom == "all" or c.get("domain") == dom) and (t_len == 0 or t_len in c.get("lens", []))
+        ] or CHUNKS_META
+        chosen_chunk = random.choices(matching, weights=[max(1, int(c.get("count", 1))) for c in matching], k=1)[0]
+        rows = vault.read_web_chunk(chosen_chunk["file"])
+        if t_len > 0:
+            sub = [r for r in rows if r["len"] == t_len]
+            if sub:
+                rows = sub
+        k = 24 if mode == "smart" else 1
+        sample = [random.choice(rows) for _ in range(min(k, len(rows)))]
     else:
         if length_opt != "random":
             try:
@@ -540,7 +574,7 @@ def main() -> None:
     db.init_db()
     port = int(os.environ.get("PORT", "8000"))
     server = HighPerfThreadingServer(("0.0.0.0", port), CraftclueHandler)
-    store_mode = "SQLite O(1) buckets" if USE_CLUES_DB else "Memory pools"
+    store_mode = "SQLite O(1) buckets" if USE_CLUES_DB else "Encrypted 4.38M chunks" if USE_WEB_CHUNKS else "Memory pools"
     gpu_tag = "GPU CraftclueNet" if MODEL.gpu_model is not None else "Adaptive Coach"
     print(f"Craftclue ready at http://127.0.0.1:{port} | {CLUE_TOTAL:,} clues ({store_mode}) | {gpu_tag}")
     try:
