@@ -387,7 +387,12 @@ class CraftclueHandler(BaseHTTPRequestHandler):
         user, cookie_hdr = self._resolve_user()
 
         if path == "/api/health":
-            self._send_json({"ok": True, "poolSize": CLUE_TOTAL, "clueStore": "sqlite-o1" if USE_CLUES_DB else "memory"}, set_cookie=cookie_hdr)
+            self._send_json({
+                "ok": True,
+                "poolSize": CLUE_TOTAL,
+                "clueStore": "sqlite-o1" if USE_CLUES_DB else "memory",
+                "gpuModel": MODEL.gpu_model is not None,
+            }, set_cookie=cookie_hdr)
             return
 
         if path == "/api/meta":
