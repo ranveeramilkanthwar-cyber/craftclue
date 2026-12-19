@@ -1,0 +1,45 @@
+{
+  "total": 113056,
+  "chunks": [
+    {
+      "file": "chunk_0.ccw",
+      "count": 14057,
+      "bytes": 1083304
+    },
+    {
+      "file": "chunk_1.ccw",
+      "count": 14057,
+      "bytes": 395887
+    },
+    {
+      "file": "chunk_2.ccw",
+      "count": 14057,
+      "bytes": 361899
+    },
+    {
+      "file": "chunk_3.ccw",
+      "count": 14057,
+      "bytes": 372632
+    },
+    {
+      "file": "chunk_4.ccw",
+      "count": 14057,
+      "bytes": 381054
+    },
+    {
+      "file": "chunk_5.ccw",
+      "count": 14057,
+      "bytes": 395410
+    },
+    {
+      "file": "chunk_6.ccw",
+      "count": 14057,
+      "bytes": 337037
+    },
+    {
+      "file": "chunk_7.ccw",
+      "count": 14057,
+      "bytes": 444751
+    }
+  ]
+}
