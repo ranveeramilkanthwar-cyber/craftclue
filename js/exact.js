@@ -99,27 +99,26 @@
     Words.VALID_WORD_SET.forEach(function (w) { if (/^[A-Z]{5}$/.test(w)) VALID_5_SET.add(w); });
   }
 
-  []
-    .concat(Array.isArray(global.TOKENLE_DATASET_A) ? global.TOKENLE_DATASET_A : [])
-    .concat(Array.isArray(global.TOKENLE_DATASET_B) ? global.TOKENLE_DATASET_B : [])
-    .concat(Array.isArray(global.TOKENLE_DATASET_C) ? global.TOKENLE_DATASET_C : [])
-    .concat(Array.isArray(global.TOKENLE_DATASET_D) ? global.TOKENLE_DATASET_D : [])
-    .concat(Array.isArray(global.TOKENLE_DATASET_WIKI) ? global.TOKENLE_DATASET_WIKI : [])
-    .concat(Array.isArray(global.TOKENLE_DATASET_MASSIVE) ? global.TOKENLE_DATASET_MASSIVE : [])
-    .forEach(function (item) {
+  function ingestRows(rows) {
+    if (!Array.isArray(rows)) return 0;
+    let added = 0;
+    for (let idx = 0; idx < rows.length; idx++) {
+      const item = rows[idx];
       const word = String((item && item.word) || "").toUpperCase().trim();
-      if (!/^[A-Z]{4,8}$/.test(word)) return;
+      if (!/^[A-Z]{4,8}$/.test(word)) continue;
       if (word.length === 5) VALID_5_SET.add(word);
-      if (WORD_INDEX.has(word) || !item.q || item.q === "invalid") return;
+      if (WORD_INDEX.has(word) || !item.q || item.q === "invalid") continue;
       const dom = normalizeDomain(item.domain, word);
       const vowels = (word.match(/[AEIOU]/g) || []).length;
       const autoHint = word.length + " letters, " + vowels + " vowel" + (vowels === 1 ? "" : "s") + ", starts with \"" + word[0] + "\".";
+      const est = Number(item.est);
       const entry = {
         word: word,
         len: word.length,
         domain: dom,
         tags: expandTags(dom, item.tags, word),
         difficulty: item.difficulty === 3 ? 3 : item.difficulty === 2 ? 2 : 1,
+        est: !isNaN(est) && est >= 1 && est <= 6 ? est : (1.8 + 0.85 * ((item.difficulty || 1) - 1) + 0.25 * (word.length - 4)),
         q: String(item.q),
         def: String(item.def || ""),
         hint: String(item.hint || autoHint),
@@ -127,7 +126,20 @@
       };
       WORD_INDEX.set(word, entry);
       DATASET.push(entry);
-    });
+      added++;
+    }
+    return added;
+  }
+
+  ingestRows(
+    []
+      .concat(Array.isArray(global.TOKENLE_DATASET_A) ? global.TOKENLE_DATASET_A : [])
+      .concat(Array.isArray(global.TOKENLE_DATASET_B) ? global.TOKENLE_DATASET_B : [])
+      .concat(Array.isArray(global.TOKENLE_DATASET_C) ? global.TOKENLE_DATASET_C : [])
+      .concat(Array.isArray(global.TOKENLE_DATASET_D) ? global.TOKENLE_DATASET_D : [])
+      .concat(Array.isArray(global.TOKENLE_DATASET_WIKI) ? global.TOKENLE_DATASET_WIKI : [])
+      .concat(Array.isArray(global.TOKENLE_DATASET_MASSIVE) ? global.TOKENLE_DATASET_MASSIVE : [])
+  );
 
   // Pre-index offline counts for instant UI updates
   function getFilteredPool(domainId, lengthOpt) {
@@ -542,6 +554,41 @@
     if (data.totalClues) ui.serverTotal = data.totalClues;
   }
 
+  async function loadWebChunks() {
+    if (ui.serverMode || !/^https?:$/i.test(global.location.protocol)) return;
+    if (typeof global.DecompressionStream !== "function") return;
+    try {
+      const mRes = await fetch("data/web_chunks/manifest.json?v=20261220", { cache: "no-store" });
+      if (!mRes.ok) return;
+      const mf = await mRes.json();
+      const chunks = Array.isArray(mf.chunks) ? mf.chunks : [];
+      for (let idx = 0; idx < chunks.length; idx++) {
+        if (ui.serverMode) return;
+        const chRes = await fetch("data/web_chunks/" + chunks[idx].file + "?v=20261220", { cache: "force-cache" });
+        if (!chRes.ok) continue;
+        const enc = new Uint8Array(await chRes.arrayBuffer());
+        let s = 0x5F3759DF >>> 0;
+        const comp = new Uint8Array(enc.length);
+        for (let i = 0; i < enc.length; i++) {
+          s = (s + 0x6D2B79F5) >>> 0;
+          let t = Math.imul(s ^ (s >>> 15), 1 | s) >>> 0;
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) >>> 0;
+          const k = ((t ^ (t >>> 14)) >>> (8 * (i & 3))) & 0xFF;
+          comp[i] = enc[i] ^ k;
+        }
+        const ds = new global.DecompressionStream("deflate");
+        const writer = ds.writable.getWriter();
+        writer.write(comp);
+        writer.close();
+        const jsonBuf = await new Response(ds.readable).arrayBuffer();
+        const rows = JSON.parse(new TextDecoder().decode(jsonBuf));
+        ingestRows(rows);
+        if (ui.screen === "intro") renderIntro();
+        else if (ui.drawerOpen) renderDrawer();
+      }
+    } catch (_e) { /* keep running with starter pack cleanly */ }
+  }
+
   function probeServer() {
     if (!/^https?:$/i.test(global.location.protocol)) return;
     Promise.all([
@@ -552,11 +599,13 @@
         ui.serverMode = true;
         ui.serverTotal = res[0].totalClues || 0;
         ui.serverCounts = res[0].counts;
+      } else {
+        loadWebChunks();
       }
       if (res[1]) syncSummaryFromServer(res[1]);
       if (ui.screen === "intro") renderIntro();
       else renderGame();
-    }).catch(function () { /* stay smoothly in offline mode */ });
+    }).catch(function () { loadWebChunks(); });
   }
 
   /* ---------------- Local Fallback Picker ---------------- */
@@ -585,7 +634,7 @@
       const item = src[Math.floor(Math.random() * src.length)];
       const m = domainMastery(item.domain);
       const plays = Number(saved.stats.domainAttempts[item.domain]) || 0;
-      const estG = 1.8 + 0.85 * ((item.difficulty || 1) - 1) + 0.25 * (item.len - 4);
+      const estG = Number(item.est) || (1.8 + 0.85 * ((item.difficulty || 1) - 1) + 0.25 * (item.len - 4));
       const targetG = 2.0 + 2.5 * m;
       const weakness = saved.domain === "all" ? (1.0 - m) * 1.4 : 0.0;
       const explore = 0.5 * (1.0 / Math.sqrt(plays + 1));
