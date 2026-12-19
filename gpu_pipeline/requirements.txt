@@ -1,0 +1,6 @@
+# RTX 50-series (Blackwell sm_120, e.g. RTX 5050 Laptop GPU) requires PyTorch 2.7+ with CUDA 12.8 (cu128)!
+# Install PyTorch first with:
+#   pip install torch --index-url https://download.pytorch.org/whl/cu128
+torch>=2.7.0
+datasets>=2.20.0
+pyarrow>=15.0.0
