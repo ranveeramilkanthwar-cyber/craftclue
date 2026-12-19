@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 560" width="1120" height="560" font-family="Segoe UI, system-ui, sans-serif">
+  <rect width="1120" height="560" rx="20" fill="#f5efe3" />
+  <rect x="18" y="18" width="1084" height="524" rx="14" fill="none" stroke="#d9ceba" stroke-width="2" />
+
+  <!-- Header -->
+  <text x="46" y="64" font-size="26" font-weight="800" fill="#1f1b16">Craftclue System Architecture &amp; Request Flow</text>
+  <text x="46" y="90" font-size="14" fill="#5d5448">Server-authoritative 4&#8211;8 letter word puzzle engine with encrypted starter vault, SQLite O(1) clue buckets &amp; adaptive GPU scoring</text>
+
+  <!-- Box 1: Browser Frontend -->
+  <rect x="46" y="126" width="245" height="250" rx="14" fill="#fffdf7" stroke="#c8553d" stroke-width="2.5" />
+  <rect x="46" y="126" width="245" height="42" rx="14" fill="#c8553d" />
+  <text x="64" y="153" font-size="15" font-weight="700" fill="#faf6ee">1. Frontend Studio</text>
+  <text x="64" y="192" font-size="13" font-weight="700" fill="#1f1b16">index.html + exact.css + js/</text>
+  <text x="64" y="216" font-size="12" fill="#5d5448">&#8226; Animated C R A F T / C L U E intro</text>
+  <text x="64" y="236" font-size="12" fill="#5d5448">&#8226; 3 Living Themes + Colorblind mode</text>
+  <text x="64" y="256" font-size="12" fill="#5d5448">&#8226; Lengths 4&#8211;8 + Any across 20 fields</text>
+  <text x="64" y="276" font-size="12" fill="#5d5448">&#8226; Dual Canvas FX + Web Audio SFX</text>
+  <text x="64" y="296" font-size="12" fill="#5d5448">&#8226; Account &amp; Journal History Modal</text>
+  <rect x="64" y="320" width="208" height="38" rx="8" fill="#efe7d8" stroke="#d9ceba" />
+  <text x="76" y="344" font-size="11.5" font-weight="600" fill="#1f1b16">Offline fallback: js/vault_pack.js</text>
+
+  <!-- Arrow 1 -> 2 -->
+  <line x1="291" y1="248" x2="365" y2="248" stroke="#1f1b16" stroke-width="2.5" />
+  <polygon points="365,241 379,248 365,255" fill="#1f1b16" />
+  <text x="303" y="236" font-size="11" font-weight="700" fill="#c8553d">HTTPS +</text>
+  <text x="303" y="268" font-size="11" fill="#5d5448">cc_sess</text>
+
+  <!-- Box 2: High-Concurrency Server -->
+  <rect x="380" y="126" width="320" height="250" rx="14" fill="#fffdf7" stroke="#3d6b4f" stroke-width="2.5" />
+  <rect x="380" y="126" width="320" height="42" rx="14" fill="#3d6b4f" />
+  <text x="398" y="153" font-size="15" font-weight="700" fill="#faf6ee">2. Authoritative Backend (server.py)</text>
+  <text x="398" y="192" font-size="13" font-weight="700" fill="#1f1b16">HighPerfThreadingServer (1024 queue)</text>
+  <text x="398" y="216" font-size="12" fill="#5d5448">&#8226; Stubs /js/vault_pack.js empty over HTTP</text>
+  <text x="398" y="236" font-size="12" fill="#5d5448">&#8226; SlidingWindowRateLimiter (hashed IP)</text>
+  <text x="398" y="256" font-size="12" fill="#5d5448">&#8226; Two-pass Wordle eval without leaking word</text>
+  <text x="398" y="276" font-size="12" fill="#5d5448">&#8226; Gzip compression + CSP security headers</text>
+  <text x="398" y="296" font-size="12" fill="#5d5448">&#8226; scrypt accounts + returning guest cookies</text>
+  <rect x="398" y="320" width="284" height="38" rx="8" fill="#efe7d8" stroke="#d9ceba" />
+  <text x="410" y="344" font-size="11.5" font-weight="600" fill="#1f1b16">GET /api/round/new  &#183;  POST /api/round/guess</text>
+
+  <!-- Arrow 2 -> 3A & 3B -->
+  <line x1="700" y1="196" x2="778" y2="196" stroke="#1f1b16" stroke-width="2.5" />
+  <polygon points="778,189 792,196 778,203" fill="#1f1b16" />
+  <line x1="700" y1="318" x2="778" y2="318" stroke="#1f1b16" stroke-width="2.5" />
+  <polygon points="778,311 792,318 778,325" fill="#1f1b16" />
+
+  <!-- Box 3A: Persistence & Vault -->
+  <rect x="794" y="114" width="280" height="145" rx="14" fill="#fffdf7" stroke="#dfa02c" stroke-width="2.5" />
+  <rect x="794" y="114" width="280" height="36" rx="14" fill="#dfa02c" />
+  <text x="812" y="138" font-size="14" font-weight="700" fill="#1f1b16">3A. Encrypted State &amp; Vault</text>
+  <text x="812" y="172" font-size="12" fill="#5d5448">&#8226; db.py: SQLite WAL user + round store</text>
+  <text x="812" y="192" font-size="12" fill="#5d5448">&#8226; security.py: HMAC-CTR + SHA-256 MAC</text>
+  <text x="812" y="212" font-size="12" fill="#5d5448">&#8226; data/clues_vault.ccv: 8,483 clues</text>
+  <text x="812" y="232" font-size="12" fill="#5d5448">&#8226; clues.db: 4.6M+ local O(1) buckets</text>
+
+  <!-- Box 3B: GPU Pipeline -->
+  <rect x="794" y="274" width="280" height="145" rx="14" fill="#fffdf7" stroke="#594e3f" stroke-width="2.5" />
+  <rect x="794" y="274" width="280" height="36" rx="14" fill="#594e3f" />
+  <text x="812" y="298" font-size="14" font-weight="700" fill="#faf6ee">3B. Adaptive &amp; GPU Brain</text>
+  <text x="812" y="332" font-size="12" fill="#5d5448">&#8226; tokenle_model.py Beta-Posterior coach</text>
+  <text x="812" y="352" font-size="12" fill="#5d5448">&#8226; CraftclueNet / CraftclueTurboNet</text>
+  <text x="812" y="372" font-size="12" fill="#5d5448">&#8226; Checkpoint: tokenle_best.pt</text>
+  <text x="812" y="392" font-size="12" fill="#5d5448">&#8226; PyTorch 2.7+ CUDA sm_120 pipeline</text>
+
+  <!-- Bottom Strip -->
+  <rect x="46" y="438" width="1028" height="74" rx="12" fill="#efe7d8" stroke="#d9ceba" stroke-width="1.5" />
+  <text x="68" y="467" font-size="14" font-weight="700" fill="#1f1b16">Design Principles</text>
+  <text x="68" y="492" font-size="12.5" fill="#5d5448">1. Answers &amp; clues never appear in HTTP GET responses or public git plaintext.   2. O(1) contiguous ID sampling supports high concurrency in &lt;35 MB RAM.   3. Runs cleanly out-of-the-box via clues_vault.ccv.</text>
+</svg>
