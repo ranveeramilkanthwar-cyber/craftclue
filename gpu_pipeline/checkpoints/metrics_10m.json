@@ -1,0 +1,43 @@
+{
+  "device": "CUDA (NVIDIA GeForce RTX 5050 Laptop GPU, 7.9 GB VRAM)",
+  "arch": "CraftclueTurboNet",
+  "params": 5522390,
+  "trainRows": 4182035,
+  "epochs": 3,
+  "totalSec": 233.5,
+  "bestValMAE": 0.0287,
+  "test": {
+    "mae": 0.0247,
+    "domainAcc": 0.9624,
+    "n": 100000
+  },
+  "history": [
+    {
+      "epoch": 1,
+      "loss": 0.0714,
+      "valMAE": 0.0459,
+      "valDomAcc": 0.9593,
+      "rowsPerSec": 54287,
+      "epochSec": 77.0,
+      "gpuMid": "81 %, 61.47 W, 2291 MiB"
+    },
+    {
+      "epoch": 2,
+      "loss": 0.0651,
+      "valMAE": 0.0304,
+      "valDomAcc": 0.9612,
+      "rowsPerSec": 57264,
+      "epochSec": 73.0,
+      "gpuMid": "75 %, 62.04 W, 2288 MiB"
+    },
+    {
+      "epoch": 3,
+      "loss": 0.0597,
+      "valMAE": 0.0287,
+      "valDomAcc": 0.9618,
+      "rowsPerSec": 55294,
+      "epochSec": 75.6,
+      "gpuMid": "68 %, 58.99 W, 2261 MiB"
+    }
+  ]
+}
