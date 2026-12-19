@@ -11,7 +11,7 @@ flowchart LR
     Server --> AuthDB["db.py\nSQLite WAL (users, domain_stats, history, rounds)"]
     Server --> Selector["pick_fast_entry\nBeta-Posterior + GPU Model"]
     Selector -->|Local massive DB| CluesDB["gpu_pipeline/data/clues.db\nO(1) contiguous (domain, len) ID buckets"]
-    Selector -->|Repo fallback| Vault["vault.py\nEncrypted data/clues_vault.ccv"]
+    Selector -->|Repo fallback| Vault["vault.py\nEncrypted data/clues_vault.ccv (113,056 clues)"]
     Server -->|Encrypted round payload\n(no answer word exposed)| Browser
     Browser -->|POST /api/round/guess| Server
     Server -->|Two-pass Wordle evals\nAnswer revealed only on win/loss| Browser
@@ -28,8 +28,8 @@ flowchart LR
 | `server.py` | Multi-threaded HTTP server (`ThreadingHTTPServer` with `daemon_threads = True`, queue `1024`, gzip compression, CSP headers, and stubbed `/js/vault_pack.js`) |
 | `db.py` | Thread-local SQLite WAL database persisting returning guests (cookie + HMAC IP), registered `scrypt` users, per-domain Beta mastery parameters, encrypted active rounds, and solve history |
 | `security.py` | Pure stdlib cryptographic primitives (`scrypt` password hashes, HMAC session cookies, hashed IP keys, Encrypt-then-MAC envelopes, rate limiter) |
-| `vault.py`, `scripts/build_encrypted_vault.py` | Seals (`zlib` + HMAC-CTR + SHA-256 MAC tag) `data/clues_vault.ccv` (`8,483` clues across all 20 domains) so plaintext question/answer tables are not exposed in git |
-| `data/clues_vault.ccv` | Authenticated encrypted starter vault used automatically when `clues.db` is not built locally |
+| `vault.py`, `scripts/build_encrypted_vault.py` | Seals (`zlib` + HMAC-CTR + SHA-256 MAC tag) `data/clues_vault.ccv` (`113,056` clues across all 20 domains) so plaintext question/answer tables are not exposed in git |
+| `data/clues_vault.ccv` | Authenticated encrypted vault (`3.59 MB`) used automatically when `clues.db` is not built locally |
 | `tokenle_model.py` | Adaptive Beta-Posterior selector (`AdaptiveTokenleModel`) with automatic PyTorch GPU checkpoint inference (`_try_load_gpu_model`) |
 | `gpu_pipeline/` | Sharded millions-row corpus builder (`build_10m_shards.py`), parallel tensor packer (`pack_shards_pt.py`), O(1) clue DB indexer (`build_clue_db.py`), streaming trainer (`train_10m_streaming.py`), and GPU-resident trainer (`train_gpu_turbo.py`) |
 
