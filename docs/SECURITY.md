@@ -5,7 +5,7 @@ Craftclue prevents trivia dataset scraping, client-side answer inspection, brute
 ## 1. Zero Plaintext Answers in HTTP Traffic or Public Repo
 
 - **Encrypted Playable Vault (`vault.py`, `data/clues_vault.ccv`):**
-  Raw JS/JSONL clue packs (`js/dataset_*.js`, `gpu_pipeline/data/*.jsonl`) are excluded via `.gitignore`. Instead, the repository ships `data/clues_vault.ccv`, compressed with `zlib` (level 9) and sealed in a `CCV1` Encrypt-then-MAC envelope using HMAC-SHA256 CTR stream encryption + SHA-256 authentication tag (`seal_vault` / `open_vault`). Override the runtime vault passphrase via `CRAFTCLUE_VAULT_KEY`.
+  Raw JS/JSONL clue packs (`js/dataset_*.js`, `gpu_pipeline/data/*.jsonl`) are excluded via `.gitignore`. Instead, the repository ships `data/clues_vault.ccv`, compressed with `zlib` (level 9) and sealed in a `CCV1` Encrypt-then-MAC envelope using HMAC-SHA256 CTR stream encryption + SHA-256 authentication tag (`seal_vault` / `open_vault`), carrying **`113,056`** deduplicated clues cleanly in `3.59 MB`. Override the runtime vault passphrase via `CRAFTCLUE_VAULT_KEY`.
 - **Stubbed Browser Pack (`server.py` `STUBBED_DATASET_ROUTES`):**
   When served through `server.py`, requests to `/js/vault_pack.js` (and legacy `/js/dataset_*.js` routes) are intercepted and served as empty arrays (`window.TOKENLE_DATASET_A=[];`), keeping the full trivia database exclusively server-side.
 - **Server-Authoritative Rounds:**
