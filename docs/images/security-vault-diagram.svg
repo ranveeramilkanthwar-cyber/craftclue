@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 460" width="1120" height="460" font-family="Segoe UI, system-ui, sans-serif">
+  <rect width="1120" height="460" rx="20" fill="#f5efe3" />
+  <rect x="18" y="18" width="1084" height="424" rx="14" fill="none" stroke="#d9ceba" stroke-width="2" />
+
+  <text x="46" y="64" font-size="25" font-weight="800" fill="#1f1b16">Encrypted Vault &amp; Anti-Reverse-Engineering Pipeline</text>
+  <text x="46" y="90" font-size="14" fill="#5d5448">Zero readable question/answer arrays in the public repository; authenticated binary envelope + server-side answer sealing</text>
+
+  <!-- Card 1 -->
+  <rect x="46" y="122" width="318" height="286" rx="14" fill="#fffdf7" stroke="#c8553d" stroke-width="2" />
+  <text x="68" y="156" font-size="16" font-weight="700" fill="#c8553d">Repo Storage (CCV1 Vault)</text>
+  <text x="68" y="188" font-size="12.5" fill="#1f1b16" font-weight="600">scripts/build_encrypted_vault.py + vault.py</text>
+  <text x="68" y="218" font-size="12" fill="#5d5448">1. Raw JSONL / JS packs stay gitignored</text>
+  <text x="68" y="242" font-size="12" fill="#5d5448">2. Compact JSON compressed with zlib L9</text>
+  <text x="68" y="266" font-size="12" fill="#5d5448">3. Random 16-byte salt + 16-byte nonce</text>
+  <text x="68" y="290" font-size="12" fill="#5d5448">4. HMAC-SHA256 CTR stream encryption</text>
+  <text x="68" y="314" font-size="12" fill="#5d5448">5. SHA-256 MAC tag prevents tampering</text>
+  <rect x="68" y="342" width="274" height="44" rx="8" fill="#efe7d8" />
+  <text x="82" y="369" font-size="12" font-weight="700" fill="#1f1b16">Output: data/clues_vault.ccv (8,483 clues)</text>
+
+  <!-- Arrow -->
+  <line x1="364" y1="265" x2="394" y2="265" stroke="#1f1b16" stroke-width="2.5" />
+  <polygon points="394,258 408,265 394,272" fill="#1f1b16" />
+
+  <!-- Card 2 -->
+  <rect x="408" y="122" width="318" height="286" rx="14" fill="#fffdf7" stroke="#3d6b4f" stroke-width="2" />
+  <text x="430" y="156" font-size="16" font-weight="700" fill="#3d6b4f">Live Server Round Sealing</text>
+  <text x="430" y="188" font-size="12.5" fill="#1f1b16" font-weight="600">server.py + db.py + security.py</text>
+  <text x="430" y="218" font-size="12" fill="#5d5448">&#8226; Answers stripped from /api/round/new</text>
+  <text x="430" y="242" font-size="12" fill="#5d5448">&#8226; Active word + def encrypted in SQLite</text>
+  <text x="430" y="266" font-size="12" fill="#5d5448">&#8226; /js/vault_pack.js stubbed to [] via HTTP</text>
+  <text x="430" y="290" font-size="12" fill="#5d5448">&#8226; scrypt accounts + HttpOnly cookie</text>
+  <text x="430" y="314" font-size="12" fill="#5d5448">&#8226; HMAC-hashed IP remembers guests</text>
+  <rect x="430" y="342" width="274" height="44" rx="8" fill="#efe7d8" />
+  <text x="444" y="369" font-size="12" font-weight="700" fill="#1f1b16">Zero secret leaks in DevTools Network</text>
+
+  <!-- Arrow -->
+  <line x1="726" y1="265" x2="756" y2="265" stroke="#1f1b16" stroke-width="2.5" />
+  <polygon points="756,258 770,265 756,272" fill="#1f1b16" />
+
+  <!-- Card 3 -->
+  <rect x="770" y="122" width="304" height="286" rx="14" fill="#fffdf7" stroke="#dfa02c" stroke-width="2" />
+  <text x="792" y="156" font-size="16" font-weight="700" fill="#ae7812">GPU Training Pipeline</text>
+  <text x="792" y="188" font-size="12.5" fill="#1f1b16" font-weight="600">gpu_pipeline/*.py (CUDA sm_120)</text>
+  <text x="792" y="218" font-size="12" fill="#5d5448">&#8226; 14.37M raw rows -&gt; 4.64M deduplicated</text>
+  <text x="792" y="242" font-size="12" fill="#5d5448">&#8226; Fixed 64 MB Bloom filter streaming</text>
+  <text x="792" y="266" font-size="12" fill="#5d5448">&#8226; Multi-worker pack -&gt; 288.4 MB .pt</text>
+  <text x="792" y="290" font-size="12" fill="#5d5448">&#8226; Dual heads: Guesses + 20-Field cls</text>
+  <text x="792" y="314" font-size="12" fill="#5d5448">&#8226; val MAE 0.0923 &#183; 88.79% dom acc</text>
+  <rect x="792" y="342" width="260" height="44" rx="8" fill="#efe7d8" />
+  <text x="806" y="369" font-size="12" font-weight="700" fill="#1f1b16">Model: tokenle_best.pt (12.77 MB)</text>
+</svg>
