@@ -15,7 +15,7 @@
   - Dual-canvas background letterpress tiles & win celebration sparks + Web Audio wooden key/tile sound effects
   - Four modes: **Clue Mode**, **Pure Grid**, **Smart Coach**, and **90s Blitz**
 - **Encrypted Playable Vault & Authoritative Backend (`server.py`, `vault.py`, `security.py`, `db.py`):**
-  - Public repository stores clues inside `data/clues_vault.ccv` (`8,483` clues compressed with `zlib` and sealed in a `CCV1` HMAC-SHA256 Encrypt-then-MAC envelope) — **zero plaintext trivia JSON arrays in git**
+  - Public repository stores clues inside `data/clues_vault.ccv` (`113,056` clues compressed with `zlib` and sealed in a `CCV1` HMAC-SHA256 Encrypt-then-MAC envelope, `3.59 MB`) — **zero plaintext trivia JSON arrays in git**
   - `server.py` intercepts `/js/vault_pack.js` over HTTP (`window.TOKENLE_DATASET_A=[];`), keeps target words & clues strictly server-side, encrypts in-flight rounds inside SQLite WAL (`db.py`), and reveals answers only when a round finishes
   - Remembers returning visitors via signed `HttpOnly` session cookies (`cc_sess`) + HMAC-hashed IP fallback + full `scrypt` Login/Signup accounts and personal solve journal
 - **PyTorch GPU Adaptive Pipeline (`tokenle_model.py`, `gpu_pipeline/`):**
@@ -87,8 +87,8 @@ uv pip install --python .\.venv\Scripts\python.exe torch --index-url https://dow
 |---|---|
 | `index.html`, `exact.css` | Single-page editorial UI shell, 3 living color themes, responsive 4–8 tile layout |
 | `js/exact.js`, `js/evaluator.js`, `js/words.js` | Frontend game state machine, canvas animations, Web Audio SFX, two-pass Wordle evaluator |
-| `js/vault_pack.js` | Obfuscated offline fallback bundle for direct `file://` preview (stubbed empty by `server.py`) |
-| `data/clues_vault.ccv` | Authenticated compressed & encrypted starter clue vault (`8,483` clues across all 20 fields) |
+| `js/vault_pack.js` | Obfuscated offline/static fallback bundle (`11,654` clues across all 20 fields for GitHub Pages / `file://`, stubbed empty by `server.py`) |
+| `data/clues_vault.ccv` | Authenticated compressed & encrypted starter clue vault (`113,056` clues across all 20 fields, loaded by `server.py` on `main`) |
 | `server.py`, `db.py`, `security.py`, `vault.py` | High-concurrency server, SQLite WAL storage, `scrypt` auth, HMAC session cookies & vault crypto |
 | `tokenle_model.py` | Adaptive Beta-Posterior selector + automatic GPU checkpoint inference loader |
 | `gpu_pipeline/` | Streaming 10M+ corpus shard builder, parallel tensor packer, `clues.db` indexer & PyTorch trainers |
