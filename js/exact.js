@@ -154,8 +154,9 @@
   }
 
   function exactMatchCount(domainId, lengthOpt) {
-    if (ui.serverMode && ui.serverCounts && ui.serverCounts[domainId]) {
-      return ui.serverCounts[domainId][lengthOpt] || 0;
+    const srcCounts = ui.serverMode ? ui.serverCounts : (ui.pagesCounts || ui.serverCounts);
+    if (srcCounts && srcCounts[domainId]) {
+      return srcCounts[domainId][lengthOpt] || 0;
     }
     return DATASET.filter(function (d) {
       const domOk = !domainId || domainId === "all" || d.tags.indexOf(domainId) !== -1;
@@ -165,7 +166,8 @@
   }
 
   function totalClueLabel() {
-    return (ui.serverMode && ui.serverTotal ? ui.serverTotal : DATASET.length).toLocaleString();
+    const tot = ui.serverMode ? ui.serverTotal : (ui.pagesTotal || DATASET.length);
+    return (tot || DATASET.length).toLocaleString();
   }
 
   /* ---------------- Icons ---------------- */
@@ -554,37 +556,84 @@
     if (data.totalClues) ui.serverTotal = data.totalClues;
   }
 
+  async function fetchOneChunk(chunkObj) {
+    if (!chunkObj || ui.serverMode) return 0;
+    if (!ui.loadedChunks) ui.loadedChunks = new Set();
+    if (ui.loadedChunks.has(chunkObj.file)) return 0;
+    ui.loadedChunks.add(chunkObj.file);
+    try {
+      const chRes = await fetch("data/web_chunks/" + chunkObj.file + "?v=20261220b", { cache: "force-cache" });
+      if (!chRes.ok) return 0;
+      const enc = new Uint8Array(await chRes.arrayBuffer());
+      let s = 0x5F3759DF >>> 0;
+      const comp = new Uint8Array(enc.length);
+      for (let i = 0; i < enc.length; i++) {
+        s = (s + 0x6D2B79F5) >>> 0;
+        let t = Math.imul(s ^ (s >>> 15), 1 | s) >>> 0;
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) >>> 0;
+        const k = ((t ^ (t >>> 14)) >>> (8 * (i & 3))) & 0xFF;
+        comp[i] = enc[i] ^ k;
+      }
+      const ds = new global.DecompressionStream("deflate");
+      const writer = ds.writable.getWriter();
+      writer.write(comp);
+      writer.close();
+      const jsonBuf = await new Response(ds.readable).arrayBuffer();
+      const txt = new TextDecoder().decode(jsonBuf);
+      // Keep browser memory bounded under ~90k active entries while rotating across 4.38M chunks
+      if (DATASET.length > 85000) {
+        const dropCount = DATASET.length - 60000;
+        const dropped = DATASET.splice(600, dropCount);
+        dropped.forEach(function (item) { WORD_INDEX.delete(item.word); });
+      }
+      if (txt.charCodeAt(0) === 91) {
+        return ingestRows(JSON.parse(txt));
+      }
+      const lines = txt.split("\n"), parsed = [];
+      for (let i = 0; i < lines.length; i++) {
+        const p = lines[i].split("\t");
+        if (p.length >= 5) parsed.push({ word: p[0], domain: p[1], difficulty: Number(p[2]), est: Number(p[3]), q: p[4] });
+      }
+      return ingestRows(parsed);
+    } catch (_e) { return 0; }
+  }
+
+  async function ensureChunkFor(domainId, lengthOpt) {
+    if (ui.serverMode || !ui.pagesManifest || !/^https?:$/i.test(global.location.protocol)) return;
+    if (typeof global.DecompressionStream !== "function") return;
+    const chunks = ui.pagesManifest.chunks || [];
+    if (!chunks.length) return;
+    if (!ui.loadedChunks) ui.loadedChunks = new Set();
+    const dom = !domainId ? "all" : domainId;
+    const tLen = lengthOpt && lengthOpt !== "random" ? Number(lengthOpt) : 0;
+    const matching = chunks.filter(function (c) {
+      const domOk = dom === "all" || c.domain === dom;
+      const lenOk = tLen === 0 || (Array.isArray(c.lens) && c.lens.indexOf(tLen) !== -1);
+      return domOk && lenOk && !ui.loadedChunks.has(c.file);
+    });
+    const pool = matching.length ? matching : chunks.filter(function (c) { return !ui.loadedChunks.has(c.file); });
+    if (!pool.length) return;
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    const added = await fetchOneChunk(pick);
+    if (added > 0 && ui.screen === "intro") renderIntro();
+  }
+
   async function loadWebChunks() {
     if (ui.serverMode || !/^https?:$/i.test(global.location.protocol)) return;
     if (typeof global.DecompressionStream !== "function") return;
     try {
-      const mRes = await fetch("data/web_chunks/manifest.json?v=20261220", { cache: "no-store" });
+      const mRes = await fetch("data/web_chunks/manifest.json?v=20261220b", { cache: "no-store" });
       if (!mRes.ok) return;
       const mf = await mRes.json();
-      const chunks = Array.isArray(mf.chunks) ? mf.chunks : [];
-      for (let idx = 0; idx < chunks.length; idx++) {
+      ui.pagesManifest = mf;
+      ui.pagesTotal = Number(mf.total) || 0;
+      ui.pagesCounts = mf.counts || null;
+      if (ui.screen === "intro") renderIntro();
+      // Pre-warm a diverse sample across domains (starting with the active field + random fields)
+      await ensureChunkFor(saved.domain, saved.lengthOpt);
+      for (let i = 0; i < 4; i++) {
         if (ui.serverMode) return;
-        const chRes = await fetch("data/web_chunks/" + chunks[idx].file + "?v=20261220", { cache: "force-cache" });
-        if (!chRes.ok) continue;
-        const enc = new Uint8Array(await chRes.arrayBuffer());
-        let s = 0x5F3759DF >>> 0;
-        const comp = new Uint8Array(enc.length);
-        for (let i = 0; i < enc.length; i++) {
-          s = (s + 0x6D2B79F5) >>> 0;
-          let t = Math.imul(s ^ (s >>> 15), 1 | s) >>> 0;
-          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) >>> 0;
-          const k = ((t ^ (t >>> 14)) >>> (8 * (i & 3))) & 0xFF;
-          comp[i] = enc[i] ^ k;
-        }
-        const ds = new global.DecompressionStream("deflate");
-        const writer = ds.writable.getWriter();
-        writer.write(comp);
-        writer.close();
-        const jsonBuf = await new Response(ds.readable).arrayBuffer();
-        const rows = JSON.parse(new TextDecoder().decode(jsonBuf));
-        ingestRows(rows);
-        if (ui.screen === "intro") renderIntro();
-        else if (ui.drawerOpen) renderDrawer();
+        await ensureChunkFor("all", saved.lengthOpt);
       }
     } catch (_e) { /* keep running with starter pack cleanly */ }
   }
@@ -685,6 +734,18 @@
           else { const p = pickLocalWord(); resetRound(p.entry, p.reason, null); }
         })
         .catch(function () { const p = pickLocalWord(); resetRound(p.entry, p.reason, null); });
+      return;
+    }
+    const curPool = getFilteredPool(saved.domain, saved.lengthOpt);
+    if (curPool.length < 250 || Math.random() < 0.2) {
+      ensureChunkFor(saved.domain, saved.lengthOpt).then(function () {
+        const p2 = pickLocalWord();
+        if (curPool.length < 150) resetRound(p2.entry, p2.reason, null);
+      });
+      if (curPool.length >= 1) {
+        const p = pickLocalWord();
+        resetRound(p.entry, p.reason, null);
+      }
       return;
     }
     const p = pickLocalWord();
