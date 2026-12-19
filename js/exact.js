@@ -112,6 +112,8 @@
       if (word.length === 5) VALID_5_SET.add(word);
       if (WORD_INDEX.has(word) || !item.q || item.q === "invalid") return;
       const dom = normalizeDomain(item.domain, word);
+      const vowels = (word.match(/[AEIOU]/g) || []).length;
+      const autoHint = word.length + " letters, " + vowels + " vowel" + (vowels === 1 ? "" : "s") + ", starts with \"" + word[0] + "\".";
       const entry = {
         word: word,
         len: word.length,
@@ -120,7 +122,7 @@
         difficulty: item.difficulty === 3 ? 3 : item.difficulty === 2 ? 2 : 1,
         q: String(item.q),
         def: String(item.def || ""),
-        hint: String(item.hint || ""),
+        hint: String(item.hint || autoHint),
         code: item.code ? String(item.code) : ""
       };
       WORD_INDEX.set(word, entry);
@@ -240,10 +242,46 @@
   }
 
   function saveState() {
-    try { global.localStorage.setItem(STORAGE_KEY, encodeLocal(saved)); } catch (_e) { /* ignore */ }
+    try {
+      global.localStorage.setItem(STORAGE_KEY, encodeLocal(saved));
+      if (!ui.serverMode && ui.user && !ui.user.isGuest && ui.user.username) {
+        const usersRaw = global.localStorage.getItem("craftclue_users_v1");
+        const users = usersRaw ? decodeLocal(usersRaw) || {} : {};
+        if (users[ui.user.username]) {
+          users[ui.user.username].saved = saved;
+          global.localStorage.setItem("craftclue_users_v1", encodeLocal(users));
+        }
+      }
+    } catch (_e) { /* ignore */ }
+  }
+
+  async function hashLocalPass(salt, password) {
+    const raw = salt + "::" + password;
+    if (global.crypto && global.crypto.subtle) {
+      const buf = new TextEncoder().encode(raw);
+      const digest = await global.crypto.subtle.digest("SHA-256", buf);
+      return Array.from(new Uint8Array(digest)).map(function (b) { return b.toString(16).padStart(2, "0"); }).join("");
+    }
+    let h = 2166136261;
+    for (let i = 0; i < raw.length; i++) { h ^= raw.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return (h >>> 0).toString(16);
+  }
+
+  function restoreLocalSession() {
+    try {
+      const activeUser = global.localStorage.getItem("craftclue_active_user_v1");
+      if (activeUser && /^[a-zA-Z0-9_]{3,24}$/.test(activeUser)) {
+        const users = decodeLocal(global.localStorage.getItem("craftclue_users_v1") || "") || {};
+        if (users[activeUser]) {
+          ui.user = { username: activeUser, isGuest: false };
+          if (users[activeUser].saved) { saved = Object.assign(defaultSaved(), users[activeUser].saved); }
+        }
+      }
+    } catch (_e) { /* ignore */ }
   }
 
   let saved = loadSaved();
+  restoreLocalSession();
 
   /* ---------------- Transient UI State ---------------- */
   const ui = {
@@ -533,8 +571,33 @@
     const recentSet = new Set(ui.recentWords.slice(-20));
     const candidates = pool.filter(function (w) { return !recentSet.has(w.word); });
     const src = candidates.length ? candidates : pool;
-    const chosen = src[Math.floor(Math.random() * src.length)] || { word: "CRAFT", len: 5, domain: "arts", difficulty: 1, q: "Skillful handmade art or discipline.", def: "skillful handmade work.", hint: "5 letters, starts with C." };
-    return { entry: chosen, reason: saved.mode === "smart" ? "Matched to your " + Math.round(domainMastery(chosen.domain) * 100) + "% comfort level." : "" };
+    const fallback = { word: "CRAFT", len: 5, domain: "arts", difficulty: 1, q: "Skillful handmade art or discipline.", def: "skillful handmade work.", hint: "5 letters, starts with C." };
+    if (!src.length) return { entry: fallback, reason: "" };
+
+    if (saved.mode !== "smart") {
+      return { entry: src[Math.floor(Math.random() * src.length)], reason: "" };
+    }
+
+    // Adaptive Beta-Posterior selector matching server.py
+    let best = src[0], bestScore = -1e9, bestEst = 3.0;
+    const k = Math.min(32, src.length);
+    for (let i = 0; i < k; i++) {
+      const item = src[Math.floor(Math.random() * src.length)];
+      const m = domainMastery(item.domain);
+      const plays = Number(saved.stats.domainAttempts[item.domain]) || 0;
+      const estG = 1.8 + 0.85 * ((item.difficulty || 1) - 1) + 0.25 * (item.len - 4);
+      const targetG = 2.0 + 2.5 * m;
+      const weakness = saved.domain === "all" ? (1.0 - m) * 1.4 : 0.0;
+      const explore = 0.5 * (1.0 / Math.sqrt(plays + 1));
+      const score = weakness + explore + (1.0 - 0.3 * Math.abs(estG - targetG)) + Math.random() * 0.35;
+      if (score > bestScore) { bestScore = score; best = item; bestEst = estG; }
+    }
+    const domMeta = DOMAIN_MAP[best.domain] || DOMAINS[0];
+    const pct = Math.round(domainMastery(best.domain) * 100);
+    return {
+      entry: best,
+      reason: "Matched to your " + pct + "% comfort level in " + domMeta.name + " (est. " + bestEst.toFixed(1) + " tries)."
+    };
   }
 
   function recordLocalOutcome(entry, won, attempts) {
@@ -651,15 +714,13 @@
         '<div class="setup-mode-title">' + escapeHtml(m.title) + '</div><div class="setup-mode-desc">' + escapeHtml(m.desc) + "</div></button>";
     }).join("");
 
-    const acctLabel = ui.serverMode
-      ? (ui.user.isGuest ? "Sign In" : escapeHtml(ui.user.username))
-      : "History";
+    const acctLabel = ui.user.isGuest ? "Sign In" : escapeHtml(ui.user.username);
 
     $intro.innerHTML =
       '<div class="intro-masthead">' +
         '<span class="masthead-kicker">Craftclue · ' + totalClueLabel() + ' Clues</span>' +
         '<div style="display:flex;align-items:center;gap:8px">' +
-          '<button class="account-btn" data-action="' + (ui.serverMode ? "open-auth" : "open-history") + '">' + acctLabel + "</button>" +
+          '<button class="account-btn" data-action="open-auth">' + acctLabel + "</button>" +
           themeDotsMarkup() +
         "</div>" +
       "</div>" +
@@ -823,12 +884,10 @@
         '<div class="mode-card-title">' + escapeHtml(m.title) + '</div><div class="mode-card-desc">' + escapeHtml(m.desc) + "</div></button>";
     }).join("");
 
-    const accountHtml = ui.serverMode
-      ? '<div class="account-card"><div><div class="account-name">' + escapeHtml(ui.user.username) + '</div><div class="account-sub">' + (ui.user.isGuest ? "Remembered on this device" : "Signed in · history synced") + "</div></div>" +
-        (ui.user.isGuest
-          ? '<button class="account-btn" data-action="open-auth">Sign In</button>'
-          : '<button class="account-btn" data-action="logout">Log Out</button>') + "</div>"
-      : '<div class="account-card"><div><div class="account-name">Local Profile</div><div class="account-sub">Progress saved in this browser</div></div><button class="account-btn" data-action="open-history">History</button></div>';
+    const accountHtml = '<div class="account-card"><div><div class="account-name">' + escapeHtml(ui.user.username) + '</div><div class="account-sub">' + (ui.user.isGuest ? "Remembered on this device" : "Signed in · history saved") + "</div></div>" +
+      (ui.user.isGuest
+        ? '<button class="account-btn" data-action="open-auth">Sign In</button>'
+        : '<button class="account-btn" data-action="logout">Log Out</button>') + "</div>";
 
     $drawer.innerHTML =
       '<div class="drawer-head"><div><div class="drawer-brand">Craft<span>clue</span></div><div class="drawer-sub">' + totalClueLabel() + " clues · " + (DOMAINS.length - 1) + ' fields</div></div><button class="top-icon-btn" data-action="close-drawer" aria-label="Close">' + I.close() + "</button></div>" +
@@ -869,11 +928,37 @@
 
       const form = document.getElementById("auth-form");
       if (form) {
-        form.addEventListener("submit", function (e) {
+        form.addEventListener("submit", async function (e) {
           e.preventDefault();
           const username = (document.getElementById("auth-user").value || "").trim();
           const password = document.getElementById("auth-pass").value || "";
           ui.authError = "";
+          if (!ui.serverMode) {
+            if (!/^[a-zA-Z0-9_]{3,24}$/.test(username)) {
+              ui.authError = "Username must be 3-24 letters, numbers, or _."; renderModal(); return;
+            }
+            try {
+              const users = decodeLocal(global.localStorage.getItem("craftclue_users_v1") || "") || {};
+              if (isReg) {
+                if (users[username]) { ui.authError = "Username already exists."; renderModal(); return; }
+                const salt = Math.random().toString(36).slice(2) + Date.now().toString(36);
+                const hash = await hashLocalPass(salt, password);
+                users[username] = { salt: salt, hash: hash, saved: saved };
+              } else {
+                const uRec = users[username];
+                if (!uRec) { ui.authError = "Account not found on this browser."; renderModal(); return; }
+                const hash = await hashLocalPass(uRec.salt, password);
+                if (hash !== uRec.hash) { ui.authError = "Incorrect password."; renderModal(); return; }
+                saved = Object.assign(defaultSaved(), uRec.saved || {});
+              }
+              global.localStorage.setItem("craftclue_users_v1", encodeLocal(users));
+              global.localStorage.setItem("craftclue_active_user_v1", username);
+              ui.user = { username: username, isGuest: false };
+              saveState(); closeModal(); showToast("Welcome, " + username + "!");
+              if (ui.screen === "intro") renderIntro(); else renderGame();
+            } catch (_err) { ui.authError = "Could not access browser storage."; renderModal(); }
+            return;
+          }
           fetch(isReg ? "/api/auth/register" : "/api/auth/login", {
             method: "POST", headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ username: username, password: password })
@@ -1098,6 +1183,13 @@
       case "open-auth": closeDrawer(); sfx.click(); openAuthModal(); break;
       case "auth-tab": ui.authTab = el.getAttribute("data-tab") || "login"; ui.authError = ""; renderModal(); break;
       case "logout":
+        if (!ui.serverMode) {
+          try { global.localStorage.removeItem("craftclue_active_user_v1"); } catch (_e) {}
+          ui.user = { username: "Guest", isGuest: true };
+          saved = loadSaved(); closeDrawer(); showToast("Signed out");
+          if (ui.screen === "intro") renderIntro(); else renderGame();
+          break;
+        }
         fetch("/api/auth/logout", { method: "POST" }).then(function () { ui.user = { username: "Guest", isGuest: true }; closeDrawer(); probeServer(); showToast("Signed out"); });
         break;
       case "close-modal": closeModal(); break;
