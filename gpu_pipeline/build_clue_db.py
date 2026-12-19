@@ -37,8 +37,8 @@ def main() -> None:
     conn = sqlite3.connect(str(tmp_db))
     conn.execute("PRAGMA journal_mode=OFF;")
     conn.execute("PRAGMA synchronous=OFF;")
-    conn.execute("PRAGMA temp_store=MEMORY;")
-    conn.execute("PRAGMA cache_size=-32000;")
+    conn.execute("PRAGMA temp_store=FILE;")
+    conn.execute("PRAGMA cache_size=-16000;")
 
     conn.executescript("""
         CREATE TABLE clues (
