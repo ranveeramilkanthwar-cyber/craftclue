@@ -87,8 +87,9 @@ uv pip install --python .\.venv\Scripts\python.exe torch --index-url https://dow
 |---|---|
 | `index.html`, `exact.css` | Single-page editorial UI shell, 3 living color themes, responsive 4–8 tile layout |
 | `js/exact.js`, `js/evaluator.js`, `js/words.js` | Frontend game state machine, canvas animations, Web Audio SFX, two-pass Wordle evaluator |
-| `js/vault_pack.js` | Obfuscated offline/static fallback bundle (`11,654` clues across all 20 fields for GitHub Pages / `file://`, stubbed empty by `server.py`) |
-| `data/clues_vault.ccv` | Authenticated compressed & encrypted starter clue vault (`113,056` clues across all 20 fields, loaded by `server.py` on `main`) |
+| `js/vault_pack.js` | Instant obfuscated bootstrap pack (`600` GPU-scored clues in `243.7 KB` for fast boot on GitHub Pages / `file://`, stubbed empty by `server.py`) |
+| `data/web_chunks/` | `8` compressed XOR-obfuscated progressive `.ccw` chunks streaming `112,456` RTX 5050 GPU-scored clues into static Pages mode via `DecompressionStream` (`113,056` total) |
+| `data/clues_vault.ccv` | Authenticated compressed & encrypted starter clue vault (`113,056` GPU-scored clues across all 20 fields, loaded by `server.py` on `main`) |
 | `server.py`, `db.py`, `security.py`, `vault.py` | High-concurrency server, SQLite WAL storage, `scrypt` auth, HMAC session cookies & vault crypto |
 | `tokenle_model.py` | Adaptive Beta-Posterior selector + automatic GPU checkpoint inference loader |
 | `gpu_pipeline/` | Streaming 10M+ corpus shard builder, parallel tensor packer, `clues.db` indexer & PyTorch trainers |
