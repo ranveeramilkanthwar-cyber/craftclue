@@ -9,8 +9,7 @@ flowchart TD
     Raw["Raw Sources (~14.37M scanned rows)\nJeopardy, CrosswordQA, more_crosswords,\njeggers/crosswords, NYT-Crossword, Open English WordNet 2023"] --> Shards["gpu_pipeline/build_10m_shards.py\n64 MB Bloom deduplication -> 4.64M unique clues"]
     Shards --> PT["gpu_pipeline/pack_shards_pt.py\nMulti-process pure-stdlib packing -> 288.4 MB binary .pt"]
     Shards --> DB["gpu_pipeline/build_clue_db.py\nContiguous (domain, len) buckets -> SQLite O(1) clues.db"]
-    PT --> Stream["gpu_pipeline/train_10m_streaming.py\nCraftclueNet streaming trainer (val MAE 0.0923, 88.79% dom acc)"]
-    PT --> Turbo["gpu_pipeline/train_gpu_turbo.py\nGPU-resident TF32 tensor trainer -> tokenle_best.pt"]
+    PT --> Turbo["gpu_pipeline/train_gpu_turbo.py\nPure-TF32 GPU-resident trainer -> 96.24% test acc"]
     Turbo --> Server["server.py + tokenle_model.py\nLive adaptive coach + difficulty predictor"]
 ```
 
@@ -26,8 +25,8 @@ flowchart TD
 | Model | Encoders | Dual Heads | Checkpoint |
 |---|---|---|---|
 | `TokenleNet` (`train_gpu.py`) | Character BiGRU + masked mean clue pooling + structural MLP | Expected guesses (`SmoothL1Loss`) + 20-field classifier (`CrossEntropyLoss`) | Auto-loaded fallback |
-| `CraftclueNet` (`train_10m_streaming.py`) | Multi-scale Conv1d (`k=2,3,4`) + gated clue attention + structural MLP | Expected guesses + 20-field classifier | `gpu_pipeline/checkpoints/tokenle_best.pt` (`val MAE=0.0923`, `val dom acc=88.79%`) |
-| `CraftclueTurboNet` (`train_gpu_turbo.py`) | Multi-scale Conv1d + 4-head masked self-attention + residual fusion blocks | Expected guesses + 20-field classifier | GPU-resident high-throughput trainer |
+| `CraftclueNet` (`train_10m_streaming.py`) | Multi-scale Conv1d (`k=2,3,4`) + gated clue attention + structural MLP | Expected guesses + 20-field classifier | Streaming fallback (`val MAE=0.0923`, `88.79%` dom acc) |
+| `CraftclueTurboNet` (`train_gpu_turbo.py`) | Pure cuBLAS TF32 char-slot MLP + 4-head masked self-attention + residual fusion blocks (`5,522,390` params) | Expected guesses + 20-field classifier | **`gpu_pipeline/checkpoints/tokenle_best.pt`** (`21.54 MB`, **`val MAE=0.0287`**, **`test MAE=0.0247`**, **`96.24%` test 20-field acc**) |
 
 ## Reproducing Locally
 
@@ -41,6 +40,7 @@ uv pip install --python .\.venv\Scripts\python.exe torch --index-url https://dow
 .\.venv\Scripts\python.exe gpu_pipeline\pack_shards_pt.py
 .\.venv\Scripts\python.exe gpu_pipeline\build_clue_db.py
 
-# 3. Train on GPU
-.\.venv\Scripts\python.exe gpu_pipeline\train_10m_streaming.py --epochs 1 --batch-size 256 --lr 2.5e-3
+# 3. Train on GPU & inspect live completion bars
+.\.venv\Scripts\python.exe gpu_pipeline\train_gpu_turbo.py --epochs 3 --batch-size 2048 --lr 2e-3
+.\.venv\Scripts\python.exe gpu_pipeline\status_bar.py
 ```
